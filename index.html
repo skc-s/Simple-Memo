@@ -1,0 +1,720 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ffffff">
+<title>Memo</title>
+<style>
+:root{--bg:#fff;--fg:#222;--line:#e5e5e5;--icon:#999;--button-border:rgba(0,0,0,.12);--popup:rgba(255,255,255,.96)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif}
+body{background:var(--bg);color:var(--fg)}
+#app{position:fixed;inset:0;height:var(--app-height,100dvh);overflow:hidden;background:var(--bg)}
+#listScreen,#editorScreen,#previewScreen{position:absolute;inset:0;background:var(--bg)}
+#listScreen{padding:calc(8px + env(safe-area-inset-top)*.5) 0 calc(75px + env(safe-area-inset-bottom))}
+#editorScreen{display:none;padding:calc(12px + env(safe-area-inset-top)) 0 0}
+#previewScreen{display:none;padding-top:calc(52px + env(safe-area-inset-top))}
+#previewScreen.fullscreen{padding-top:0}
+#search{display:block;width:calc(100% - 32px);height:38px;margin:4px 16px 12px;padding:0 13px;border:0;border-radius:11px;background:rgba(130,130,130,.10);color:var(--fg);font-size:16px;outline:none}
+#notes{height:calc(100% - 54px);overflow-y:auto;overscroll-behavior:contain}
+.note-row{height:39px;position:relative;overflow:hidden;border-bottom:1px solid var(--line)}
+.note-content{position:absolute;inset:0;display:flex;align-items:center;padding:0 18px;background:var(--bg);transition:transform .2s;z-index:2;touch-action:pan-y;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+.note-content span{overflow:hidden;text-overflow:ellipsis}
+.note-row.swiped .note-content{transform:translateX(-76px)}
+.trash{position:absolute;right:0;top:0;width:76px;height:100%;border:0;display:flex;align-items:center;justify-content:center;background:#e94b4b;color:#fff;opacity:0;visibility:hidden;pointer-events:none}
+.note-row.swiped .trash{opacity:1;visibility:visible;pointer-events:auto}
+.trash svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bottom-button,.toolbar-button{width:44px;height:44px;border:.75px solid var(--button-border);border-radius:50%;background:transparent;color:var(--icon);display:flex;align-items:center;justify-content:center;font-size:25px;font-weight:300;cursor:pointer}
+#newBtn{position:absolute;right:18px;bottom:calc(18px + env(safe-area-inset-bottom))}
+#editor{display:block;width:100%;height:100%;resize:none;border:0;outline:none;background:transparent;color:var(--fg);padding:0 20px calc(72px + env(safe-area-inset-bottom));font:16px/1.65 -apple-system,BlinkMacSystemFont,sans-serif;overflow-y:auto;overscroll-behavior:contain}
+#toolbar{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;padding:0 18px;pointer-events:none;z-index:5}
+#toolbar button{pointer-events:auto}
+#toolbar .toolbar-button{background:rgba(255,255,255,.48);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-color:rgba(120,120,120,.18)}
+body.dark #toolbar .toolbar-button{background:rgba(30,30,30,.48);border-color:rgba(255,255,255,.18)}
+body.gradient #toolbar .toolbar-button{background:rgba(255,255,255,.38);border-color:rgba(90,80,110,.16)}
+#backBtn{font-size:23px}
+#menuBtn{font-size:23px;letter-spacing:1px}
+#previewToolbar{position:absolute;top:calc(5px + env(safe-area-inset-top));left:18px;right:18px;height:44px;display:flex;align-items:center;justify-content:space-between;z-index:2}
+#previewTitle{font-size:12px;color:var(--icon);max-width:70%}
+#previewActions{display:flex;gap:8px}
+#closePreview,#fullscreenBtn{font-size:22px}
+#htmlPreview{display:block;width:100%;height:100%;border:0;background:#fff;position:relative;z-index:1}
+#previewScreen.fullscreen #previewToolbar{display:none}
+#floatingClose{position:absolute;z-index:10;width:42px;height:42px;border:1px solid rgba(120,120,120,.25);border-radius:50%;background:rgba(255,255,255,.65);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#555;font-size:25px;font-weight:300;display:none;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none}
+#previewScreen.fullscreen #floatingClose{display:flex}
+#floatingClose.dragging{background:rgba(220,220,220,.85);transform:scale(1.08)}
+.overlay{position:absolute;inset:0;display:none;z-index:20}
+.overlay.show{display:block}
+.menu-popup,.theme-popup,.language-popup{position:absolute;right:14px;bottom:calc(72px + env(safe-area-inset-bottom));width:220px;padding:7px;background:var(--popup);color:var(--fg);border:1px solid var(--line);border-radius:15px;box-shadow:0 5px 24px rgba(0,0,0,.13);backdrop-filter:blur(20px);max-height:calc(100% - 110px);overflow-y:auto}
+.menu-item{width:100%;min-height:42px;border:0;background:transparent;color:var(--fg);text-align:left;padding:8px 12px;font-size:14px;border-radius:9px}
+.menu-item:active,.theme-option:active,.language-option:active{background:rgba(128,128,128,.13)}
+.menu-separator{height:1px;background:var(--line);margin:5px 7px}
+.font-control{height:42px;display:flex;align-items:center;justify-content:space-around;font-size:14px}
+.font-control button{width:35px;height:30px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--fg);font-size:18px}
+.theme-popup{width:170px}
+.theme-option,.language-option{display:block;width:100%;min-height:42px;border:0;border-radius:8px;background:transparent;color:var(--fg);text-align:left;padding:8px 12px;font-size:14px}
+.language-popup{width:min(280px,calc(100% - 28px));right:14px}
+.language-popup h3{font-size:14px;font-weight:600;margin:8px 12px 10px}
+.language-option.selected{font-weight:700}
+#languageSetup{position:absolute;inset:0;z-index:50;display:none;align-items:center;justify-content:center;padding:24px;background:var(--bg)}
+#languageSetup.show{display:flex}
+.setup-panel{width:100%;max-width:360px;max-height:85%;overflow:auto}
+.setup-title{font-size:23px;font-weight:600;margin:0 0 8px}
+.setup-description{font-size:14px;color:var(--icon);margin:0 0 22px;line-height:1.5}
+.setup-languages{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.setup-language{min-height:48px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--fg);font-size:14px;padding:8px}
+.setup-language.selected{border-color:var(--fg);background:rgba(128,128,128,.10);font-weight:600}
+#languageStart{width:100%;height:48px;margin-top:20px;border:0;border-radius:12px;background:var(--fg);color:var(--bg);font-size:15px}
+body.dark{--bg:#111;--fg:#f5f5f5;--line:#333;--icon:#aaa;--button-border:rgba(255,255,255,.22);--popup:rgba(30,30,30,.96)}
+body.gradient{--bg:linear-gradient(135deg,#eaf3ff 0%,#f0eaff 52%,#ffeaf2 100%);--fg:#292633;--line:rgba(90,80,110,.15);--icon:#888;--button-border:rgba(90,80,110,.18);--popup:rgba(250,247,255,.94)}
+body.gradient #app,body.gradient #listScreen,body.gradient #editorScreen,body.gradient #previewScreen,body.gradient .note-content,body.gradient #languageSetup{background:transparent}
+body.dark #app,body.dark #listScreen,body.dark #editorScreen,body.dark #previewScreen,body.dark .note-content,body.dark #languageSetup{background:var(--bg)}
+</style>
+
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Memo">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+
+</head>
+<body>
+<div id="app">
+<section id="listScreen">
+<input id="search" type="search" placeholder="Search" autocomplete="off">
+<div id="notes"></div>
+<button id="newBtn" class="bottom-button" aria-label="New note">＋</button>
+</section>
+
+<section id="editorScreen">
+<textarea id="editor" spellcheck="false"></textarea>
+<div id="toolbar">
+<button id="backBtn" class="toolbar-button" aria-label="Back">←</button>
+<button id="menuBtn" class="toolbar-button" aria-label="Menu">•••</button>
+</div>
+</section>
+
+<section id="previewScreen">
+<div id="previewToolbar">
+<span id="previewTitle"></span>
+<div id="previewActions">
+<button id="fullscreenBtn" class="toolbar-button" aria-label="Fullscreen">⛶</button>
+<button id="closePreview" class="toolbar-button" aria-label="Close">×</button>
+</div>
+</div>
+<iframe id="htmlPreview" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads"></iframe>
+<button id="floatingClose" aria-label="Exit fullscreen">×</button>
+</section>
+
+<div id="menuOverlay" class="overlay">
+<div class="menu-popup">
+<button class="menu-item" id="copyBtn"></button>
+<button class="menu-item" id="replaceBtn"></button>
+<button class="menu-item" id="selectBtn"></button>
+<div class="menu-separator"></div>
+<div class="font-control"><button id="fontMinus">A−</button><span id="fontValue">16px</span><button id="fontPlus">A＋</button></div>
+<div class="menu-separator"></div>
+<button class="menu-item" id="loadHtmlBtn"></button>
+<button class="menu-item" id="htmlBtn"></button>
+<button class="menu-item" id="saveHtmlBtn"></button>
+<button class="menu-item" id="themeBtn"></button>
+<button class="menu-item" id="languageBtn"></button>
+<button class="menu-item" id="deleteBtn"></button>
+</div>
+</div>
+
+<input id="htmlFileInput" type="file" accept=".html,.htm,text/html" hidden>
+
+<div id="themeOverlay" class="overlay">
+<div class="theme-popup">
+<button class="theme-option" data-theme="white" data-i18n="white"></button>
+<button class="theme-option" data-theme="dark" data-i18n="black"></button>
+<button class="theme-option" data-theme="gradient" data-i18n="gradient"></button>
+</div>
+</div>
+
+<div id="languageOverlay" class="overlay">
+<div class="language-popup">
+<h3 data-i18n="chooseLanguage"></h3>
+<div id="languageOptions"></div>
+</div>
+</div>
+
+<div id="languageSetup">
+<div class="setup-panel">
+<h1 class="setup-title" data-i18n="welcome"></h1>
+<p class="setup-description" data-i18n="welcomeDescription"></p>
+<div id="setupLanguages" class="setup-languages"></div>
+<button id="languageStart"></button>
+</div>
+</div>
+</div>
+
+<script>
+const NOTES_KEY="simple_iphone_notes_v2";
+const THEME_KEY="simple_iphone_notes_theme";
+const FONT_KEY="simple_iphone_notes_font_size";
+const CLOSE_POS_KEY="simple_iphone_preview_close_position";
+const LANG_KEY="simple_iphone_notes_language";
+const $=id=>document.getElementById(id);
+
+const storage=(()=>{
+try{
+const s=window.localStorage,test="__memo_storage_test__";
+s.setItem(test,"1");s.removeItem(test);return s;
+}catch(e){
+const memory={};
+return{
+getItem(key){return Object.prototype.hasOwnProperty.call(memory,key)?memory[key]:null},
+setItem(key,value){memory[key]=String(value)},
+removeItem(key){delete memory[key]}
+};
+}
+})();
+
+const LANGUAGES=[
+{code:"ja",name:"日本語"},
+{code:"en",name:"English"},
+{code:"zh-CN",name:"简体中文"},
+{code:"zh-TW",name:"繁體中文"},
+{code:"ko",name:"한국어"},
+{code:"es",name:"Español"},
+{code:"pt",name:"Português"},
+{code:"fr",name:"Français"},
+{code:"de",name:"Deutsch"},
+{code:"id",name:"Bahasa Indonesia"}
+];
+
+const TEXT={
+ja:{search:"検索",newNote:"新規メモ",back:"戻る",menu:"メニュー",copy:"すべての文をコピー",replace:"すべてを置き換える",select:"すべて選択",loadHtml:"HTMLファイルを読み込む",htmlPreview:"HTMLとしてプレビュー",saveHtml:"HTMLファイルとして保存",theme:"背景デザイン",language:"言語変更",delete:"このメモを削除",white:"白",black:"黒",gradient:"グラデーション",chooseLanguage:"言語を選択",welcome:"ようこそ",welcomeDescription:"使用する言語を選んでください。あとからいつでも変更できます。",start:"はじめる",previewHint:"全画面表示は右上のボタン。全画面中は×を長押しして好きな位置へ移動できます。",close:"閉じる",fullscreen:"全画面表示",exitFullscreen:"全画面表示を終了",deleteLabel:"削除",emptyHtml:"保存するHTMLがありません。",replaceConfirm:"クリップボードの文章で、現在のメモをすべて置き換えますか？",clipboardEmpty:"クリップボードに文章がありません。",clipboardError:"クリップボードを読み取れませんでした。ブラウザの貼り付け許可を確認してください。",titlePrompt:"表示するタイトル名を入力してください。空欄にすると本文の一文目に戻ります。",untitled:"無題のメモ",loadConfirm:"現在のメモの内容を、選択したHTMLファイルの内容で置き換えますか？",loadError:"HTMLファイルを読み込めませんでした。",invalidHtml:"HTMLファイル（.html または .htm）を選択してください。"},
+en:{search:"Search",newNote:"New note",back:"Back",menu:"Menu",copy:"Copy all text",replace:"Replace all text",select:"Select all",loadHtml:"Load HTML file",htmlPreview:"Preview as HTML",saveHtml:"Save HTML file",theme:"Background design",language:"Change language",delete:"Delete this note",white:"White",black:"Black",gradient:"Gradient",chooseLanguage:"Choose a language",welcome:"Welcome",welcomeDescription:"Choose your language. You can change it anytime in the menu.",start:"Get started",previewHint:"Tap the button at the top right for fullscreen. Long-press × to move it anywhere.",close:"Close",fullscreen:"Fullscreen",exitFullscreen:"Exit fullscreen",deleteLabel:"Delete",emptyHtml:"There is no HTML to save.",replaceConfirm:"Replace the entire note with the clipboard text?",clipboardEmpty:"There is no text in the clipboard.",clipboardError:"Could not read the clipboard. Check your paste permissions.",titlePrompt:"Enter the title to display. Leave blank to use the first line of the note.",untitled:"Untitled note",loadConfirm:"Replace the current note with the contents of the selected HTML file?",loadError:"Could not read the HTML file.",invalidHtml:"Please select an HTML file (.html or .htm)."},
+"zh-CN":{search:"搜索",newNote:"新建笔记",back:"返回",menu:"菜单",copy:"复制全部文本",replace:"替换全部内容",select:"全选",loadHtml:"导入 HTML 文件",htmlPreview:"预览 HTML",saveHtml:"保存 HTML 文件",theme:"背景设计",language:"更改语言",delete:"删除此笔记",white:"白色",black:"黑色",gradient:"渐变",chooseLanguage:"选择语言",welcome:"欢迎",welcomeDescription:"请选择使用语言。之后也可以随时更改。",start:"开始使用",previewHint:"点击右上角按钮进入全屏。长按 × 可将其移动到任意位置。",close:"关闭",fullscreen:"全屏",exitFullscreen:"退出全屏",deleteLabel:"删除",emptyHtml:"没有可保存的 HTML。",replaceConfirm:"确定要用剪贴板中的文本替换整篇笔记吗？",clipboardEmpty:"剪贴板中没有文本。",clipboardError:"无法读取剪贴板。请检查粘贴权限。",titlePrompt:"请输入要显示的标题。留空则恢复显示正文第一行。",untitled:"无标题笔记",loadConfirm:"确定要用所选 HTML 文件的内容替换当前笔记吗？",loadError:"无法读取 HTML 文件。",invalidHtml:"请选择 HTML 文件（.html 或 .htm）。"},
+"zh-TW":{search:"搜尋",newNote:"新增筆記",back:"返回",menu:"選單",copy:"複製所有文字",replace:"取代所有內容",select:"全選",loadHtml:"載入 HTML 檔案",htmlPreview:"預覽 HTML",saveHtml:"儲存 HTML 檔案",theme:"背景設計",language:"變更語言",delete:"刪除此筆記",white:"白色",black:"黑色",gradient:"漸層",chooseLanguage:"選擇語言",welcome:"歡迎",welcomeDescription:"請選擇使用語言。之後也可以隨時變更。",start:"開始使用",previewHint:"點擊右上角按鈕進入全螢幕。長按 × 可將它移動到任意位置。",close:"關閉",fullscreen:"全螢幕",exitFullscreen:"退出全螢幕",deleteLabel:"刪除",emptyHtml:"沒有可儲存的 HTML。",replaceConfirm:"確定要用剪貼簿中的文字取代整篇筆記嗎？",clipboardEmpty:"剪貼簿中沒有文字。",clipboardError:"無法讀取剪貼簿。請檢查貼上權限。",titlePrompt:"請輸入要顯示的標題。留空則恢復顯示正文第一行。",untitled:"無標題筆記",loadConfirm:"確定要用所選 HTML 檔案的內容取代目前筆記嗎？",loadError:"無法讀取 HTML 檔案。",invalidHtml:"請選擇 HTML 檔案（.html 或 .htm）。"},
+ko:{search:"검색",newNote:"새 메모",back:"뒤로",menu:"메뉴",copy:"전체 텍스트 복사",replace:"전체 내용 바꾸기",select:"전체 선택",loadHtml:"HTML 파일 불러오기",htmlPreview:"HTML 미리보기",saveHtml:"HTML 파일 저장",theme:"배경 디자인",language:"언어 변경",delete:"이 메모 삭제",white:"흰색",black:"검정색",gradient:"그라데이션",chooseLanguage:"언어 선택",welcome:"환영합니다",welcomeDescription:"사용할 언어를 선택하세요. 나중에 언제든지 변경할 수 있습니다.",start:"시작하기",previewHint:"오른쪽 상단 버튼을 눌러 전체 화면으로 전환하세요. ×를 길게 눌러 원하는 위치로 이동할 수 있습니다.",close:"닫기",fullscreen:"전체 화면",exitFullscreen:"전체 화면 종료",deleteLabel:"삭제",emptyHtml:"저장할 HTML이 없습니다.",replaceConfirm:"클립보드의 텍스트로 현재 메모 전체를 바꾸시겠습니까?",clipboardEmpty:"클립보드에 텍스트가 없습니다.",clipboardError:"클립보드를 읽을 수 없습니다. 붙여넣기 권한을 확인하세요.",titlePrompt:"표시할 제목을 입력하세요. 비워두면 본문 첫 줄로 돌아갑니다.",untitled:"제목 없는 메모",loadConfirm:"선택한 HTML 파일의 내용으로 현재 메모를 바꾸시겠습니까?",loadError:"HTML 파일을 읽을 수 없습니다.",invalidHtml:"HTML 파일(.html 또는 .htm)을 선택하세요."},
+es:{search:"Buscar",newNote:"Nueva nota",back:"Volver",menu:"Menú",copy:"Copiar todo el texto",replace:"Reemplazar todo",select:"Seleccionar todo",loadHtml:"Cargar archivo HTML",htmlPreview:"Vista previa HTML",saveHtml:"Guardar archivo HTML",theme:"Diseño de fondo",language:"Cambiar idioma",delete:"Eliminar esta nota",white:"Blanco",black:"Negro",gradient:"Degradado",chooseLanguage:"Elegir idioma",welcome:"Bienvenido",welcomeDescription:"Elige el idioma que deseas usar. Puedes cambiarlo cuando quieras.",start:"Comenzar",previewHint:"Pulsa el botón superior derecho para pantalla completa. Mantén pulsado × para moverlo.",close:"Cerrar",fullscreen:"Pantalla completa",exitFullscreen:"Salir de pantalla completa",deleteLabel:"Eliminar",emptyHtml:"No hay HTML para guardar.",replaceConfirm:"¿Reemplazar toda la nota con el texto del portapapeles?",clipboardEmpty:"El portapapeles está vacío.",clipboardError:"No se pudo leer el portapapeles. Comprueba los permisos.",titlePrompt:"Introduce el título que se mostrará. Déjalo vacío para usar la primera línea.",untitled:"Nota sin título",loadConfirm:"¿Reemplazar la nota actual con el contenido del archivo HTML seleccionado?",loadError:"No se pudo leer el archivo HTML.",invalidHtml:"Selecciona un archivo HTML (.html o .htm)."},
+pt:{search:"Pesquisar",newNote:"Nova nota",back:"Voltar",menu:"Menu",copy:"Copiar todo o texto",replace:"Substituir tudo",select:"Selecionar tudo",loadHtml:"Carregar ficheiro HTML",htmlPreview:"Pré-visualizar HTML",saveHtml:"Guardar ficheiro HTML",theme:"Design do fundo",language:"Alterar idioma",delete:"Eliminar esta nota",white:"Branco",black:"Preto",gradient:"Gradiente",chooseLanguage:"Escolher idioma",welcome:"Bem-vindo",welcomeDescription:"Escolha o idioma que deseja usar. Pode alterá-lo a qualquer momento.",start:"Começar",previewHint:"Toque no botão superior direito para ecrã inteiro. Mantenha × premido para o mover.",close:"Fechar",fullscreen:"Ecrã inteiro",exitFullscreen:"Sair do ecrã inteiro",deleteLabel:"Eliminar",emptyHtml:"Não há HTML para guardar.",replaceConfirm:"Substituir toda a nota pelo texto da área de transferência?",clipboardEmpty:"A área de transferência está vazia.",clipboardError:"Não foi possível ler a área de transferência. Verifique as permissões.",titlePrompt:"Introduza o título a apresentar. Deixe vazio para usar a primeira linha do texto.",untitled:"Nota sem título",loadConfirm:"Substituir a nota atual pelo conteúdo do ficheiro HTML selecionado?",loadError:"Não foi possível ler o ficheiro HTML.",invalidHtml:"Selecione um ficheiro HTML (.html ou .htm)."},
+fr:{search:"Rechercher",newNote:"Nouvelle note",back:"Retour",menu:"Menu",copy:"Copier tout le texte",replace:"Tout remplacer",select:"Tout sélectionner",loadHtml:"Importer un fichier HTML",htmlPreview:"Aperçu HTML",saveHtml:"Enregistrer le fichier HTML",theme:"Design d’arrière-plan",language:"Changer de langue",delete:"Supprimer cette note",white:"Blanc",black:"Noir",gradient:"Dégradé",chooseLanguage:"Choisir une langue",welcome:"Bienvenue",welcomeDescription:"Choisissez la langue à utiliser. Vous pourrez la modifier à tout moment.",start:"Commencer",previewHint:"Touchez le bouton en haut à droite pour le plein écran. Maintenez × pour le déplacer.",close:"Fermer",fullscreen:"Plein écran",exitFullscreen:"Quitter le plein écran",deleteLabel:"Supprimer",emptyHtml:"Aucun HTML à enregistrer.",replaceConfirm:"Remplacer toute la note par le texte du presse-papiers ?",clipboardEmpty:"Le presse-papiers est vide.",clipboardError:"Impossible de lire le presse-papiers. Vérifiez les autorisations.",titlePrompt:"Saisissez le titre à afficher. Laissez vide pour utiliser la première ligne du texte.",untitled:"Note sans titre",loadConfirm:"Remplacer la note actuelle par le contenu du fichier HTML sélectionné ?",loadError:"Impossible de lire le fichier HTML.",invalidHtml:"Veuillez sélectionner un fichier HTML (.html ou .htm)."},
+de:{search:"Suchen",newNote:"Neue Notiz",back:"Zurück",menu:"Menü",copy:"Gesamten Text kopieren",replace:"Alles ersetzen",select:"Alles auswählen",loadHtml:"HTML-Datei laden",htmlPreview:"HTML-Vorschau",saveHtml:"HTML-Datei speichern",theme:"Hintergrunddesign",language:"Sprache ändern",delete:"Diese Notiz löschen",white:"Weiß",black:"Schwarz",gradient:"Farbverlauf",chooseLanguage:"Sprache auswählen",welcome:"Willkommen",welcomeDescription:"Wähle deine Sprache. Du kannst sie jederzeit ändern.",start:"Loslegen",previewHint:"Tippe oben rechts für den Vollbildmodus. Halte × gedrückt, um es zu verschieben.",close:"Schließen",fullscreen:"Vollbild",exitFullscreen:"Vollbild beenden",deleteLabel:"Löschen",emptyHtml:"Es gibt kein HTML zum Speichern.",replaceConfirm:"Den gesamten Notiztext durch den Inhalt der Zwischenablage ersetzen?",clipboardEmpty:"Die Zwischenablage ist leer.",clipboardError:"Die Zwischenablage konnte nicht gelesen werden. Prüfe die Berechtigungen.",titlePrompt:"Gib den anzuzeigenden Titel ein. Leer lassen, um die erste Textzeile zu verwenden.",untitled:"Unbenannte Notiz",loadConfirm:"Die aktuelle Notiz durch den Inhalt der ausgewählten HTML-Datei ersetzen?",loadError:"Die HTML-Datei konnte nicht gelesen werden.",invalidHtml:"Bitte eine HTML-Datei (.html oder .htm) auswählen."},
+id:{search:"Cari",newNote:"Catatan baru",back:"Kembali",menu:"Menu",copy:"Salin semua teks",replace:"Ganti semua teks",select:"Pilih semua",loadHtml:"Muat file HTML",htmlPreview:"Pratinjau HTML",saveHtml:"Simpan file HTML",theme:"Desain latar belakang",language:"Ubah bahasa",delete:"Hapus catatan ini",white:"Putih",black:"Hitam",gradient:"Gradien",chooseLanguage:"Pilih bahasa",welcome:"Selamat datang",welcomeDescription:"Pilih bahasa yang ingin digunakan. Anda dapat mengubahnya kapan saja.",start:"Mulai",previewHint:"Ketuk tombol kanan atas untuk layar penuh. Tekan dan tahan × untuk memindahkannya.",close:"Tutup",fullscreen:"Layar penuh",exitFullscreen:"Keluar dari layar penuh",deleteLabel:"Hapus",emptyHtml:"Tidak ada HTML untuk disimpan.",replaceConfirm:"Ganti seluruh catatan dengan teks dari papan klip?",clipboardEmpty:"Papan klip kosong.",clipboardError:"Tidak dapat membaca papan klip. Periksa izin.",titlePrompt:"Masukkan judul yang ingin ditampilkan. Kosongkan untuk menggunakan baris pertama teks.",untitled:"Catatan tanpa judul",loadConfirm:"Ganti catatan saat ini dengan isi file HTML yang dipilih?",loadError:"File HTML tidak dapat dibaca.",invalidHtml:"Pilih file HTML (.html atau .htm)."}
+};
+
+function detectLanguage(){
+const browser=(navigator.languages&&navigator.languages[0]||navigator.language||"en").toLowerCase();
+if(browser.startsWith("zh"))return browser.includes("tw")||browser.includes("hk")||browser.includes("mo")?"zh-TW":"zh-CN";
+const exact=LANGUAGES.find(l=>browser===l.code.toLowerCase());
+if(exact)return exact.code;
+const prefix=LANGUAGES.find(l=>l.code.length===2&&browser.startsWith(l.code+"-"));
+return prefix?prefix.code:"en";
+}
+
+let currentLanguage=storage.getItem(LANG_KEY);
+let setupLanguage=currentLanguage||detectLanguage();
+function t(key){return(TEXT[currentLanguage]||TEXT.en)[key]||TEXT.en[key]||key}
+
+function renderLanguageOptions(){
+const box=$("languageOptions");
+box.innerHTML="";
+LANGUAGES.forEach(lang=>{
+const button=document.createElement("button");
+button.className="language-option"+(lang.code===currentLanguage?" selected":"");
+button.textContent=lang.name;
+button.addEventListener("click",()=>{changeLanguage(lang.code);closePopups()});
+box.append(button);
+});
+}
+
+function renderSetupLanguages(){
+const box=$("setupLanguages");
+box.innerHTML="";
+LANGUAGES.forEach(lang=>{
+const button=document.createElement("button");
+button.className="setup-language"+(lang.code===setupLanguage?" selected":"");
+button.textContent=lang.name;
+button.addEventListener("click",()=>{
+setupLanguage=lang.code;
+currentLanguage=lang.code;
+applyLanguage();
+});
+box.append(button);
+});
+}
+
+function applyLanguage(){
+document.documentElement.lang=currentLanguage;
+document.title=currentLanguage==="ja"?"メモ":"Memo";
+$("search").placeholder=t("search");
+$("newBtn").setAttribute("aria-label",t("newNote"));
+$("backBtn").setAttribute("aria-label",t("back"));
+$("menuBtn").setAttribute("aria-label",t("menu"));
+$("copyBtn").textContent=t("copy");
+$("replaceBtn").textContent=t("replace");
+$("selectBtn").textContent=t("select");
+$("loadHtmlBtn").textContent=t("loadHtml");
+$("htmlBtn").textContent=t("htmlPreview");
+$("saveHtmlBtn").textContent=t("saveHtml");
+$("themeBtn").textContent=t("theme")+"　›";
+$("languageBtn").textContent=t("language");
+$("deleteBtn").textContent=t("delete");
+$("previewTitle").textContent=t("previewHint");
+$("closePreview").setAttribute("aria-label",t("close"));
+$("fullscreenBtn").setAttribute("aria-label",t("fullscreen"));
+$("floatingClose").setAttribute("aria-label",t("exitFullscreen"));
+$("languageStart").textContent=t("start");
+document.querySelectorAll("[data-i18n]").forEach(el=>el.textContent=t(el.dataset.i18n));
+renderLanguageOptions();
+renderSetupLanguages();
+}
+
+function changeLanguage(lang){
+if(!TEXT[lang])return;
+currentLanguage=lang;
+storage.setItem(LANG_KEY,lang);
+applyLanguage();
+render();
+}
+
+const trashIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v7m6-7v7"/></svg>';
+let notes=[];
+try{
+const saved=storage.getItem(NOTES_KEY);
+notes=saved?JSON.parse(saved):[];
+if(!Array.isArray(notes))notes=[];
+}catch(e){notes=[]}
+
+let currentId=null;
+let fontSize=Math.min(24,Math.max(12,Number(storage.getItem(FONT_KEY))||16));
+let startX=0,startY=0,swipeRow=null;
+let longPressTimer=null,dragging=false;
+let pointerOffsetX=0,pointerOffsetY=0;
+
+function save(){storage.setItem(NOTES_KEY,JSON.stringify(notes))}
+function setHeight(){document.documentElement.style.setProperty("--app-height",window.innerHeight+"px")}
+setHeight();
+window.addEventListener("orientationchange",()=>setTimeout(setHeight,300));
+
+function setTheme(theme){
+document.body.classList.remove("dark","gradient");
+if(theme==="dark")document.body.classList.add("dark");
+if(theme==="gradient")document.body.classList.add("gradient");
+storage.setItem(THEME_KEY,theme);
+}
+setTheme(storage.getItem(THEME_KEY)||"white");
+
+function firstLine(text){return(text||"").split("\n").map(s=>s.trim()).find(Boolean)||""}
+
+function noteTitle(note){
+return typeof note.displayTitle==="string"&&note.displayTitle.trim()
+?note.displayTitle
+:(firstLine(note.text)||t("untitled"));
+}
+
+function editNoteTitle(note){
+const current=noteTitle(note);
+const result=prompt(t("titlePrompt"),current);
+if(result===null)return;
+const title=result.trim();
+if(title){
+note.displayTitle=title;
+}else{
+delete note.displayTitle;
+}
+save();
+render();
+}
+
+function render(){
+const query=$("search").value.trim().toLowerCase();
+$("notes").innerHTML="";
+notes.forEach(note=>{
+const displayTitle=noteTitle(note);
+if(query&&!((note.text||"").toLowerCase().includes(query)||displayTitle.toLowerCase().includes(query)))return;
+
+const row=document.createElement("div");
+row.className="note-row";
+row.dataset.id=note.id;
+
+const content=document.createElement("div");
+content.className="note-content";
+const span=document.createElement("span");
+span.textContent=displayTitle;
+content.append(span);
+
+const trash=document.createElement("button");
+trash.className="trash";
+trash.innerHTML=trashIcon;
+trash.setAttribute("aria-label",t("deleteLabel"));
+trash.addEventListener("click",e=>{
+e.stopPropagation();
+notes=notes.filter(n=>n.id!==note.id);
+save();render();
+});
+
+let titleTimer=null;
+let titleLongPressed=false;
+let titleStartX=0,titleStartY=0;
+
+content.addEventListener("touchstart",e=>{
+titleLongPressed=false;
+titleStartX=e.touches[0].clientX;
+titleStartY=e.touches[0].clientY;
+titleTimer=setTimeout(()=>{
+titleLongPressed=true;
+editNoteTitle(note);
+},550);
+},{passive:true});
+
+content.addEventListener("touchmove",e=>{
+if(!titleTimer)return;
+const dx=e.touches[0].clientX-titleStartX;
+const dy=e.touches[0].clientY-titleStartY;
+if(Math.abs(dx)>10||Math.abs(dy)>10){
+clearTimeout(titleTimer);
+titleTimer=null;
+}
+},{passive:true});
+
+content.addEventListener("touchend",()=>{
+clearTimeout(titleTimer);
+titleTimer=null;
+},{passive:true});
+
+content.addEventListener("touchcancel",()=>{
+clearTimeout(titleTimer);
+titleTimer=null;
+},{passive:true});
+
+content.addEventListener("contextmenu",e=>{
+e.preventDefault();
+titleLongPressed=true;
+editNoteTitle(note);
+});
+
+content.addEventListener("click",()=>{
+if(titleLongPressed){titleLongPressed=false;return}
+openNote(note.id);
+});
+
+row.append(content,trash);
+row.addEventListener("touchstart",e=>{
+startX=e.touches[0].clientX;
+startY=e.touches[0].clientY;
+swipeRow=row;
+},{passive:true});
+row.addEventListener("touchend",e=>{
+if(swipeRow!==row)return;
+const dx=e.changedTouches[0].clientX-startX;
+const dy=e.changedTouches[0].clientY-startY;
+if(Math.abs(dx)>35&&Math.abs(dx)>Math.abs(dy)){
+document.querySelectorAll(".note-row.swiped").forEach(r=>r.classList.remove("swiped"));
+if(dx<0)row.classList.add("swiped");
+}
+swipeRow=null;
+},{passive:true});
+$("notes").append(row);
+});
+}
+
+function openNote(id){
+currentId=id;
+$("editor").value=notes.find(n=>n.id===id)?.text||"";
+$("editor").style.fontSize=fontSize+"px";
+$("listScreen").style.display="none";
+$("editorScreen").style.display="block";
+closePopups();
+}
+
+function newNote(){
+const id=Date.now().toString();
+notes.unshift({id,text:"",updated:Date.now()});
+save();openNote(id);
+}
+
+function backToList(){
+const note=notes.find(n=>n.id===currentId);
+if(note&&!note.text.trim())notes=notes.filter(n=>n.id!==currentId);
+save();currentId=null;
+$("editorScreen").style.display="none";
+$("listScreen").style.display="block";
+closePopups();render();
+}
+
+function saveEditor(){
+const note=notes.find(n=>n.id===currentId);
+if(note){
+note.text=$("editor").value;
+note.updated=Date.now();
+save();
+}
+}
+
+function closePopups(){
+$("menuOverlay").classList.remove("show");
+$("themeOverlay").classList.remove("show");
+$("languageOverlay").classList.remove("show");
+}
+
+function openPreview(){
+saveEditor();
+$("htmlPreview").srcdoc=$("editor").value;
+closePopups();
+$("editorScreen").style.display="none";
+$("previewScreen").style.display="block";
+$("previewScreen").classList.remove("fullscreen");
+}
+
+function closePreview(){
+$("htmlPreview").srcdoc="";
+$("previewScreen").classList.remove("fullscreen");
+$("previewScreen").style.display="none";
+$("editorScreen").style.display="block";
+}
+
+function enterFullscreen(){
+$("previewScreen").classList.add("fullscreen");
+placeFloatingClose();
+}
+function exitFullscreen(){$("previewScreen").classList.remove("fullscreen")}
+
+function placeFloatingClose(){
+let pos;
+try{pos=JSON.parse(storage.getItem(CLOSE_POS_KEY)||"null")}catch(e){pos=null}
+const btn=$("floatingClose");
+const w=btn.offsetWidth||42,h=btn.offsetHeight||42;
+const maxX=Math.max(0,window.innerWidth-w);
+const maxY=Math.max(0,window.innerHeight-h);
+const x=pos&&Number.isFinite(pos.x)?pos.x:maxX-16;
+const y=pos&&Number.isFinite(pos.y)?pos.y:12;
+btn.style.left=Math.max(0,Math.min(maxX,x))+"px";
+btn.style.top=Math.max(0,Math.min(maxY,y))+"px";
+}
+
+function saveFloatingPosition(){
+storage.setItem(CLOSE_POS_KEY,JSON.stringify({
+x:parseFloat($("floatingClose").style.left)||0,
+y:parseFloat($("floatingClose").style.top)||0
+}));
+}
+
+function safeFileName(name){
+return(name||"memo").replace(/[\\/:*?"<>|]/g,"_").replace(/\s+/g," ").trim().slice(0,50)||"memo";
+}
+
+function saveHtmlFile(){
+const content=$("editor").value;
+if(!content.trim()){alert(t("emptyHtml"));return}
+const blob=new Blob([content],{type:"text/html;charset=utf-8"});
+const url=URL.createObjectURL(blob);
+const filename=safeFileName(firstLine(content))+".html";
+const link=document.createElement("a");
+link.href=url;link.download=filename;link.style.display="none";
+document.body.appendChild(link);
+link.click();link.remove();
+setTimeout(()=>URL.revokeObjectURL(url),60000);
+closePopups();
+}
+
+function loadHtmlFile(file){
+if(!file)return;
+
+const filename=(file.name||"").toLowerCase();
+if(!filename.endsWith(".html")&&!filename.endsWith(".htm")){
+alert(t("invalidHtml"));
+$("htmlFileInput").value="";
+return;
+}
+
+if($("editor").value.length>0&&!confirm(t("loadConfirm"))){
+$("htmlFileInput").value="";
+return;
+}
+
+const reader=new FileReader();
+
+reader.onload=()=>{
+if(typeof reader.result!=="string"){
+alert(t("loadError"));
+return;
+}
+$("editor").value=reader.result;
+saveEditor();
+$("editor").focus();
+};
+
+reader.onerror=()=>{
+alert(t("loadError"));
+};
+
+reader.onloadend=()=>{
+$("htmlFileInput").value="";
+};
+
+try{
+reader.readAsText(file,"UTF-8");
+}catch(e){
+$("htmlFileInput").value="";
+alert(t("loadError"));
+}
+}
+
+$("newBtn").addEventListener("click",newNote);
+$("backBtn").addEventListener("click",()=>{saveEditor();backToList()});
+$("editor").addEventListener("input",saveEditor);
+$("search").addEventListener("input",render);
+$("menuBtn").addEventListener("click",()=>$("menuOverlay").classList.toggle("show"));
+$("menuOverlay").addEventListener("click",e=>{if(e.target===$("menuOverlay"))closePopups()});
+$("themeOverlay").addEventListener("click",e=>{if(e.target===$("themeOverlay"))closePopups()});
+$("languageOverlay").addEventListener("click",e=>{if(e.target===$("languageOverlay"))closePopups()});
+
+$("copyBtn").addEventListener("click",async()=>{
+const text=$("editor").value;
+try{await navigator.clipboard.writeText(text)}
+catch{
+$("editor").focus();$("editor").select();document.execCommand("copy");
+$("editor").setSelectionRange(text.length,text.length);
+}
+closePopups();
+});
+
+$("replaceBtn").addEventListener("click",async()=>{
+closePopups();
+if(!confirm(t("replaceConfirm")))return;
+try{
+const text=await navigator.clipboard.readText();
+if(text===null||text===""){alert(t("clipboardEmpty"));return}
+$("editor").value=text;saveEditor();
+}catch(e){alert(t("clipboardError"))}
+});
+
+$("selectBtn").addEventListener("click",()=>{
+$("editor").focus();$("editor").select();closePopups();
+});
+
+$("loadHtmlBtn").addEventListener("click",()=>{
+closePopups();
+$("htmlFileInput").click();
+});
+
+$("htmlFileInput").addEventListener("change",e=>{
+const file=e.target.files&&e.target.files[0];
+loadHtmlFile(file);
+});
+
+function updateFont(){
+fontSize=Math.max(12,Math.min(24,fontSize));
+storage.setItem(FONT_KEY,fontSize);
+$("editor").style.fontSize=fontSize+"px";
+$("fontValue").textContent=fontSize+"px";
+}
+$("fontMinus").addEventListener("click",()=>{fontSize--;updateFont()});
+$("fontPlus").addEventListener("click",()=>{fontSize++;updateFont()});
+$("fontValue").textContent=fontSize+"px";
+
+$("htmlBtn").addEventListener("click",openPreview);
+$("saveHtmlBtn").addEventListener("click",saveHtmlFile);
+$("closePreview").addEventListener("click",closePreview);
+$("fullscreenBtn").addEventListener("click",enterFullscreen);
+$("floatingClose").addEventListener("click",()=>{if(!dragging)exitFullscreen()});
+
+$("themeBtn").addEventListener("click",()=>{
+$("menuOverlay").classList.remove("show");
+$("themeOverlay").classList.add("show");
+});
+
+document.querySelectorAll(".theme-option").forEach(button=>button.addEventListener("click",()=>{
+setTheme(button.dataset.theme);
+closePopups();
+}));
+
+$("languageBtn").addEventListener("click",()=>{
+$("menuOverlay").classList.remove("show");
+$("languageOverlay").classList.add("show");
+renderLanguageOptions();
+});
+
+$("deleteBtn").addEventListener("click",()=>{
+notes=notes.filter(n=>n.id!==currentId);
+save();backToList();
+});
+
+const floating=$("floatingClose");
+floating.addEventListener("pointerdown",e=>{
+e.preventDefault();
+dragging=false;
+const rect=floating.getBoundingClientRect();
+pointerOffsetX=e.clientX-rect.left;
+pointerOffsetY=e.clientY-rect.top;
+longPressTimer=setTimeout(()=>{
+dragging=true;
+floating.classList.add("dragging");
+try{floating.setPointerCapture(e.pointerId)}catch(err){}
+},450);
+});
+
+floating.addEventListener("pointermove",e=>{
+if(!dragging)return;
+const x=Math.max(0,Math.min(window.innerWidth-floating.offsetWidth,e.clientX-pointerOffsetX));
+const y=Math.max(0,Math.min(window.innerHeight-floating.offsetHeight,e.clientY-pointerOffsetY));
+floating.style.left=x+"px";
+floating.style.top=y+"px";
+});
+
+function finishFloatingPointer(){
+clearTimeout(longPressTimer);
+if(dragging){
+saveFloatingPosition();
+floating.classList.remove("dragging");
+}
+setTimeout(()=>{dragging=false},80);
+}
+floating.addEventListener("pointerup",finishFloatingPointer);
+floating.addEventListener("pointercancel",finishFloatingPointer);
+floating.addEventListener("contextmenu",e=>e.preventDefault());
+
+window.addEventListener("resize",()=>{
+if($("previewScreen").classList.contains("fullscreen"))placeFloatingClose();
+});
+
+let touchStartX=0,touchStartY=0;
+$("editorScreen").addEventListener("touchstart",e=>{
+if(e.target===$("editor"))return;
+touchStartX=e.touches[0].clientX;
+touchStartY=e.touches[0].clientY;
+},{passive:true});
+
+$("editorScreen").addEventListener("touchend",e=>{
+if(e.target===$("editor"))return;
+const dx=e.changedTouches[0].clientX-touchStartX;
+const dy=e.changedTouches[0].clientY-touchStartY;
+if(dx>100&&Math.abs(dx)>Math.abs(dy)){saveEditor();backToList()}
+},{passive:true});
+
+$("languageStart").addEventListener("click",()=>{
+changeLanguage(setupLanguage);
+$("languageSetup").classList.remove("show");
+});
+
+updateFont();
+render();
+
+if(currentLanguage&&TEXT[currentLanguage]){
+applyLanguage();
+}else{
+currentLanguage=setupLanguage;
+applyLanguage();
+$("languageSetup").classList.add("show");
+}
+</script>
+
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js").catch(console.error);
+  });
+}
+</script>
+
+</body>
+</html>
