@@ -1,4 +1,4 @@
-const CACHE_NAME = "memo-pwa-v1";
+const CACHE_NAME = "memo-pwa-v2";
 const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png"];
 
@@ -12,10 +12,31 @@ self.addEventListener("activate", event => {
   ));
   self.clients.claim();
 });
+const NETWORK_TIMEOUT_MS = 3000;
+function fetchWithTimeout(req) {
+  return Promise.race([
+    fetch(req),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('network timeout')), NETWORK_TIMEOUT_MS)),
+  ]);
+}
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  const isPage = event.request.mode === "navigate" || url.pathname.endsWith("/index.html") || url.pathname.endsWith("/");
+  if (isPage) {
+    // Network-first for page loads (with timeout): updates reach installed
+    // apps; fall back to the cached shell when offline or too slow.
+    event.respondWith(fetchWithTimeout(event.request).then(response => {
+      if (response && response.ok) {
+        const copy = response.clone();
+        caches.open(CACHE_NAME).then(cache => cache.put("./index.html", copy));
+      }
+      return response;
+    }).catch(() => caches.match("./index.html")));
+    return;
+  }
+  // Cache-first for icons, manifest and other shell files.
   event.respondWith(caches.match(event.request).then(cached => {
     if (cached) return cached;
     return fetch(event.request).then(response => {
